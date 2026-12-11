@@ -1,0 +1,25 @@
+---
+- name: Prepare and configure Docker Swarm cluster
+  hosts: all
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Run system pre-install tuning
+      ansible.builtin.import_role:
+        name: tuning
+
+    - name: Install and configure Docker
+      ansible.builtin.import_role:
+        name: docker
+
+    - name: Run system post-install tuning
+      ansible.builtin.import_role:
+        name: tuning
+        tasks_from: post_install
+
+    - name: Configure Docker Swarm
+      ansible.builtin.import_role:
+        name: swarm
+      tags:
+        - swarm

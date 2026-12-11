@@ -1,0 +1,34 @@
+# Network
+bind 127.0.0.1 {{ redis_bind_interface }}
+port {{ redis_port }}
+protected-mode {{ redis_protected_mode }}
+tcp-backlog 511
+timeout 0
+tcp-keepalive 300
+
+# General
+daemonize no
+supervised systemd
+loglevel notice
+databases 16
+
+# Authentication
+requirepass {{ redis_password }}
+
+# Persistence
+dir /var/lib/redis
+appendonly {{ redis_appendonly }}
+appendfsync {{ redis_appendfsync }}
+
+# Memory
+maxmemory {{ redis_maxmemory }}
+maxmemory-policy {{ redis_maxmemory_policy }}
+
+
+# Replication
+masterauth {{ redis_password }}
+
+{% if redis_role == 'replica' %}
+replicaof {{ redis_primary_ip }} {{ redis_port }}
+{% endif %}
+

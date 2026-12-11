@@ -1,0 +1,10 @@
+---
+- name: Check swarm state
+  command: docker info --format '{{ "{{" }} .Swarm.LocalNodeState {{ "}}" }}'
+  register: swarm_state_raw
+  changed_when: false
+
+- name: Normalize swarm state
+  set_fact:
+    swarm_state:
+      stdout: "{{ swarm_state_raw.stdout | trim }}"

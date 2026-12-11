@@ -1,0 +1,8 @@
+
+---
+docker_version: "5:28.5.1-1~ubuntu.24.04~noble"
+
+ubuntu_mirror: "https://linux-mirror.liara.ir/repository/ubuntu"
+
+dns_servers:
+  - 217.218.127.127

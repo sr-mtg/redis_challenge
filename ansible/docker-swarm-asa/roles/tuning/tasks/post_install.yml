@@ -1,0 +1,9 @@
+---
+- name: Configure Docker kernel parameters
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: false
+  loop: "{{ docker_sysctl_settings | dict2items }}"
+  notify: Reload sysctl

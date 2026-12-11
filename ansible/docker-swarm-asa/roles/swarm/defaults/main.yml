@@ -1,0 +1,3 @@
+---
+swarm_manager: "{{ groups['managers'][0] }}"
+swarm_port: 2377

@@ -1,0 +1,27 @@
+---
+- name: Check current role of inventory workers
+  ansible.builtin.command:
+    argv:
+      - docker
+      - node
+      - inspect
+      - --format
+      - "{{ '{{' }} .Spec.Role {{ '}}' }}"
+      - "{{ hostvars[item].ansible_hostname }}"
+  delegate_to: "{{ swarm_manager }}"
+  loop: "{{ groups['workers'] }}"
+  run_once: true
+  register: worker_role_checks
+  changed_when: false
+
+- name: Promote workers to managers
+  ansible.builtin.command:
+    argv:
+      - docker
+      - node
+      - promote
+      - "{{ hostvars[item].ansible_facts.hostname }}"
+  delegate_to: "{{ swarm_manager }}"
+  loop: "{{ worker_role_checks.results }}"
+  run_once: true
+  when: item.stdout == "worker"

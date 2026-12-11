@@ -1,0 +1,6 @@
+---
+- import_tasks: pre_install.yml
+  when: tuning_phase == "pre"
+
+- import_tasks: post_install.yml
+  when: tuning_phase == "post"

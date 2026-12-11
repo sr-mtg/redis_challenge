@@ -1,0 +1,7 @@
+---
+- import_tasks: pre_check.yml
+- import_tasks: init_manager.yml
+- import_tasks: join_workers.yml
+- import_tasks: promote_workers.yml
+- import_tasks: drain_managers.yml
+- import_tasks: verify.yml

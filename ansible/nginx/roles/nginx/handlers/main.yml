@@ -1,0 +1,11 @@
+---
+
+- name: Reload nginx
+  service:
+    name: nginx
+    state: reloaded
+
+- name: Restart systemd-resolved
+  service:
+    name: systemd-resolved
+    state: restarted

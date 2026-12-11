@@ -1,0 +1,16 @@
+---
+- name: Show cluster nodes
+  ansible.builtin.command:
+    argv:
+      - docker
+      - node
+      - ls
+  delegate_to: "{{ swarm_manager }}"
+  run_once: true
+  register: swarm_nodes
+  changed_when: false
+
+- name: Print cluster status
+  ansible.builtin.debug:
+    var: swarm_nodes.stdout_lines
+  run_once: true

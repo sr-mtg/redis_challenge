@@ -1,0 +1,21 @@
+---
+- name: Initialize Docker Swarm
+  command:
+    argv:
+      - docker
+      - swarm
+      - init
+      - --advertise-addr
+      - "{{ swarm_node_ip }}"
+      - --listen-addr
+      - "{{ swarm_node_ip }}:{{ swarm_port }}"
+  when:
+    - inventory_hostname == swarm_manager
+    - swarm_state.stdout == "inactive"
+
+- name: Get worker join token
+  command: docker swarm join-token -q worker
+  register: worker_token
+  changed_when: false
+  when: inventory_hostname == swarm_manager
+  no_log: true

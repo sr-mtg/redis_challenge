@@ -1,0 +1,20 @@
+---
+- name: Pre-check Redis servers
+  hosts: redis
+  gather_facts: true
+
+  tasks:
+    - name: Show server information
+      ansible.builtin.debug:
+        msg:
+          - "Hostname: {{ ansible_hostname }}"
+          - "OS: {{ ansible_distribution }} {{ ansible_distribution_version }}"
+          - "Architecture: {{ ansible_architecture }}"
+          - "CPU cores: {{ ansible_processor_vcpus }}"
+          - "RAM: {{ (ansible_memtotal_mb / 1024) | round(2) }} GB"
+          - "Default IPv4: {{ ansible_default_ipv4.address }}"
+
+    - name: Check sudo access
+      ansible.builtin.command: whoami
+      become: true
+      changed_when: false

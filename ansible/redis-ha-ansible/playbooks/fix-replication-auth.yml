@@ -1,0 +1,40 @@
+---
+- name: Fix Redis replication authentication
+  hosts: redis
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Set masterauth on Redis nodes
+      ansible.builtin.command:
+        argv:
+          - redis-cli
+          - -h
+          - 127.0.0.1
+          - -p
+          - "6379"
+          - CONFIG
+          - SET
+          - masterauth
+          - "{{ redis_password }}"
+      environment:
+        REDISCLI_AUTH: "{{ redis_password }}"
+      when: redis_role in ['primary', 'replica']
+      no_log: true
+      changed_when: true
+
+    - name: Persist Redis configuration
+      ansible.builtin.command:
+        argv:
+          - redis-cli
+          - -h
+          - 127.0.0.1
+          - -p
+          - "6379"
+          - CONFIG
+          - REWRITE
+      environment:
+        REDISCLI_AUTH: "{{ redis_password }}"
+      when: redis_role in ['primary', 'replica']
+      no_log: true
+      changed_when: true

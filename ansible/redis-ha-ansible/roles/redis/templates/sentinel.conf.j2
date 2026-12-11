@@ -1,0 +1,26 @@
+# Network
+bind 127.0.0.1 {{ redis_private_ip }}
+port {{ sentinel_port }}
+protected-mode yes
+
+# General
+daemonize no
+supervised systemd
+loglevel notice
+dir /var/lib/redis
+
+# Sentinel monitoring
+sentinel monitor {{ sentinel_master_name }} {{ redis_primary_ip }} {{ redis_port }} {{ sentinel_quorum }}
+
+# Authentication to Redis
+sentinel auth-pass {{ sentinel_master_name }} {{ redis_password }}
+
+# Sentinel authentication
+requirepass {{ sentinel_password }}
+sentinel sentinel-user default
+sentinel sentinel-pass {{ sentinel_password }}
+
+# Failover
+sentinel down-after-milliseconds {{ sentinel_master_name }} {{ sentinel_down_after_ms }}
+sentinel failover-timeout {{ sentinel_master_name }} {{ sentinel_failover_timeout_ms }}
+sentinel parallel-syncs {{ sentinel_master_name }} {{ sentinel_parallel_syncs }}

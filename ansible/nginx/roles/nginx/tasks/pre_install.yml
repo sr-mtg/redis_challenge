@@ -1,0 +1,105 @@
+---
+- name: Get current timezone
+  ansible.builtin.command: timedatectl show --property=Timezone --value
+  register: timezone
+  changed_when: false
+
+- name: Set timezone
+  ansible.builtin.command: timedatectl set-timezone Asia/Tehran
+  when: timezone.stdout | trim != "Asia/Tehran"
+
+- name: Change Ubuntu mirror in sources.list
+  ansible.builtin.replace:
+    path: /etc/apt/sources.list
+    regexp: 'https?://(archive|security).ubuntu.com/ubuntu'
+    replace: 'https://ir.archive.ubuntu.com/ubuntu'
+  when:
+    - ansible_facts['distribution'] == 'Ubuntu'
+    - ansible_facts['distribution_version'] is version('24.04', '<')
+    - ansible_facts['os_family'] == 'Debian'
+  failed_when: false
+
+- name: Find Ubuntu deb822 source files
+  ansible.builtin.find:
+    paths: /etc/apt/sources.list.d
+    patterns: '*.sources'
+    file_type: file
+  register: ubuntu_source_files
+  when: ansible_facts['distribution'] == 'Ubuntu'
+
+- name: Change Ubuntu mirror in deb822 source files
+  ansible.builtin.replace:
+    path: "{{ item.path }}"
+    regexp: 'https?://(archive|security).ubuntu.com/ubuntu'
+    replace: 'http://ir.archive.ubuntu.com/ubuntu'
+  loop: "{{ ubuntu_source_files.files | default([]) }}"
+  when: ansible_facts['distribution'] == 'Ubuntu'
+  failed_when: false
+
+- name: Configure DNS
+  ansible.builtin.copy:
+    dest: /etc/systemd/resolved.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Resolve]
+      DNS=217.218.127.127
+  notify: Restart systemd-resolved
+
+- name: Flush handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 0
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+
+- name: Show packages to upgrade
+  ansible.builtin.command: apt list --upgradable
+  register: upgrades
+  changed_when: false
+
+- name: Display upgradeable packages
+  ansible.builtin.debug:
+    var: upgrades.stdout_lines
+
+- name: Confirm before upgrade
+  ansible.builtin.pause:
+    prompt: "Proceed with full upgrade? (yes/no)"
+  register: confirm
+
+- name: Full upgrade
+  ansible.builtin.apt:
+    upgrade: full
+    autoremove: true
+    autoclean: true
+    dpkg_options: "force-confdef,force-confold"
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  when: confirm.user_input | trim | lower == "yes"
+
+- name: Check if reboot or service restart is required
+  ansible.builtin.command: timeout 60s needrestart -r l
+  register: needrestart_result
+  changed_when: false
+  failed_when: needrestart_result.rc not in [0, 124]
+  when: confirm.user_input | trim | lower == "yes"
+
+- name: Show needrestart output
+  ansible.builtin.debug:
+    msg: "{{ needrestart_result.stdout_lines | default([]) }}"
+  when: confirm.user_input | trim | lower == "yes"
+
+- name: Install required packages
+  ansible.builtin.apt:
+    name:
+      - curl
+      - open-vm-tools
+    state: present
+    update_cache: false
+    dpkg_options: "force-confdef,force-confold"
+  environment:
+    DEBIAN_FRONTEND: noninteractive

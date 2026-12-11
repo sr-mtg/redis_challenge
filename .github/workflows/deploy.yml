@@ -1,0 +1,294 @@
+
+name: Manual Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Docker image version (e.g. v1.0.2)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Shop Catalog
+    runs-on: ubuntu-latest
+
+    environment: production
+
+    steps:
+
+      # ----------------------------------------
+      # 1. Validate image tag
+      # ----------------------------------------
+      - name: Validate image tag
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$IMAGE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid image tag: $IMAGE_TAG"
+            echo "Expected format: v1.0.0"
+            exit 1
+          fi
+
+          echo "Selected version: $IMAGE_TAG"
+
+      # ----------------------------------------
+      # 2. Verify image in GHCR
+      # ----------------------------------------
+      - name: Verify Docker image
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY}:${IMAGE_TAG}"
+
+          echo "Checking image: $IMAGE"
+
+          docker manifest inspect "$IMAGE" > /dev/null
+
+          echo "Image exists in GHCR."
+
+      # ----------------------------------------
+      # 3. Configure SSH
+      # ----------------------------------------
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+
+          install -m 700 -d ~/.ssh
+
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      # ----------------------------------------
+      # 4. Test SSH
+      # ----------------------------------------
+      - name: Test SSH connection
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          set -euo pipefail
+
+          ssh \
+            -i ~/.ssh/deploy_key \
+            -p "${DEPLOY_PORT:-22}" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            'docker info --format "Swarm manager: {{.Swarm.ControlAvailable}}"'
+
+      # ----------------------------------------
+      # 5. Deploy to Docker Swarm
+      # ----------------------------------------
+      - name: Deploy to Docker Swarm
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+
+          ssh \
+            -i ~/.ssh/deploy_key \
+            -p "${DEPLOY_PORT:-22}" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "IMAGE_TAG='$IMAGE_TAG' bash -s" <<'REMOTE'
+
+          set -Eeuo pipefail
+
+          STACK_FILE="/opt/docker-stack.yml"
+          SERVICE="shop_catalog-api"
+          EXPECTED_REPLICAS=2
+
+          IMAGE="ghcr.io/alma-pourhosseini/redis_challenge:${IMAGE_TAG}"
+
+          echo "======================================"
+          echo "Starting deployment"
+          echo "Version: $IMAGE_TAG"
+          echo "Image: $IMAGE"
+          echo "======================================"
+
+          # Check stack file
+          if [[ ! -f "$STACK_FILE" ]]; then
+            echo "ERROR: Stack file not found: $STACK_FILE"
+            exit 1
+          fi
+
+          # Check Swarm manager
+          CONTROL_AVAILABLE=$(docker info --format '{{.Swarm.ControlAvailable}}')
+
+          if [[ "$CONTROL_AVAILABLE" != "true" ]]; then
+            echo "ERROR: This node is not a Swarm manager."
+            exit 1
+          fi
+
+          # Validate rendered stack configuration
+          echo "Validating stack configuration..."
+
+          IMAGE_TAG="$IMAGE_TAG" docker stack config \
+            -c "$STACK_FILE" > /dev/null
+
+          # Pull image on manager
+          echo "Pulling image..."
+          docker pull "$IMAGE"
+
+          # Deploy stack
+          echo "Deploying stack..."
+
+          IMAGE_TAG="$IMAGE_TAG" docker stack deploy \
+            --resolve-image always \
+            -c "$STACK_FILE" \
+            shop
+
+          # Wait for deployment
+          echo "Waiting for two running replicas..."
+
+          DEPLOYED=false
+
+          for i in $(seq 1 36); do
+
+            CURRENT_IMAGE=$(docker service inspect "$SERVICE" \
+              --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}')
+
+            REPLICAS_RAW=$(docker service ls \
+              --filter "name=$SERVICE" \
+              --format '{{.Replicas}}')
+
+            # Convert "2/2 (max 1 per node)" to "2/2"
+            REPLICAS="${REPLICAS_RAW%% *}"
+
+            # Count running tasks
+            RUNNING_TASKS=$(docker service ps "$SERVICE" \
+              --filter desired-state=running \
+              --format '{{.CurrentState}}' |
+              grep -cE '^Running([[:space:]]|$)' || true)
+
+            echo "--------------------------------------"
+            echo "Attempt: $i/36"
+            echo "Image: $CURRENT_IMAGE"
+            echo "Replicas: $REPLICAS"
+            echo "Running tasks: $RUNNING_TASKS"
+
+            # Verify exact image version
+            IMAGE_MATCH=false
+
+            if [[ "$CURRENT_IMAGE" == "${IMAGE}@"* ]]; then
+              IMAGE_MATCH=true
+            fi
+
+            # Success condition
+            if [[ "$IMAGE_MATCH" == "true" &&
+                  "$REPLICAS" == "2/2" &&
+                  "$RUNNING_TASKS" == "$EXPECTED_REPLICAS" ]]; then
+
+              echo "======================================"
+              echo "DEPLOYMENT SUCCESSFUL"
+              echo "Image: $CURRENT_IMAGE"
+              echo "Replicas: $RUNNING_TASKS/$EXPECTED_REPLICAS"
+              echo "======================================"
+
+              DEPLOYED=true
+              break
+            fi
+
+            sleep 5
+          done
+
+          # Deployment timeout
+          if [[ "$DEPLOYED" != "true" ]]; then
+
+            echo "ERROR: Deployment timed out."
+
+            echo "Service image:"
+            docker service inspect "$SERVICE" \
+              --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}'
+
+            echo "Service replicas:"
+            docker service ls \
+              --filter "name=$SERVICE"
+
+            echo "Service tasks:"
+            docker service ps "$SERVICE" --no-trunc
+
+            exit 1
+          fi
+
+          REMOTE
+
+      # ----------------------------------------
+      # 6. Verify public API
+      # ----------------------------------------
+      - name: Verify public API health
+        run: |
+          set -euo pipefail
+
+          echo "Checking public API health..."
+
+          for i in $(seq 1 12); do
+
+            HTTP_CODE=$(curl \
+              -sS \
+              -o /tmp/health-response \
+              -w '%{http_code}' \
+              --max-time 10 \
+              https://asa.zayb.ir/health/ready || true)
+
+            echo "Attempt $i/12 - HTTP: $HTTP_CODE"
+
+            if [[ "$HTTP_CODE" == "200" ]]; then
+              cat /tmp/health-response
+              echo
+              echo "Public API is healthy."
+              exit 0
+            fi
+
+            sleep 10
+          done
+
+          echo "ERROR: Public API health check failed."
+          cat /tmp/health-response 2>/dev/null || true
+          exit 1
+
+      # ----------------------------------------
+      # 7. Deployment summary
+      # ----------------------------------------
+      - name: Deployment summary
+        if: success()
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          {
+            echo "## Deployment successful"
+            echo ""
+            echo "- Environment: Production"
+            echo "- Image: ghcr.io/${GITHUB_REPOSITORY}:${IMAGE_TAG}"
+            echo "- Manager: ${DEPLOY_HOST}"
+            echo "- Running replicas: 2/2"
+            echo "- Public API health: Passed"
+          } >> "$GITHUB_STEP_SUMMARY"
+

@@ -1,0 +1,33 @@
+---
+- name: Enable and start Docker
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Enable and start containerd
+  ansible.builtin.systemd:
+    name: containerd
+    enabled: true
+    state: started
+
+- name: Verify Docker service
+  ansible.builtin.command: systemctl is-active docker
+  register: docker_service_status
+  changed_when: false
+  failed_when: docker_service_status.stdout != "active"
+
+- name: Verify containerd service
+  ansible.builtin.command: systemctl is-active containerd
+  register: containerd_service_status
+  changed_when: false
+  failed_when: containerd_service_status.stdout != "active"
+
+- name: Verify Docker version
+  ansible.builtin.command: docker --version
+  register: docker_version_output
+  changed_when: false
+
+- name: Display Docker version
+  ansible.builtin.debug:
+    msg: "{{ docker_version_output.stdout }}"

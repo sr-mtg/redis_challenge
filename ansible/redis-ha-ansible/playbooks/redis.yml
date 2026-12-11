@@ -1,0 +1,9 @@
+---
+- name: Deploy Redis High Availability
+  hosts: redis
+  become: true
+  gather_facts: true
+
+  roles:
+    - redis
+  

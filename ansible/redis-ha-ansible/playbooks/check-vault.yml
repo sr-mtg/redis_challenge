@@ -1,0 +1,21 @@
+---
+- name: Validate Redis secrets
+  hosts: redis
+  gather_facts: false
+
+  tasks:
+    - name: Check that Redis password is defined
+      ansible.builtin.assert:
+        that:
+          - redis_password is defined
+          - redis_password | length > 0
+        fail_msg: "Redis password is missing or empty."
+        success_msg: "Redis password is loaded."
+
+    - name: Check that Sentinel password is defined
+      ansible.builtin.assert:
+        that:
+          - sentinel_password is defined
+          - sentinel_password | length > 0
+        fail_msg: "Sentinel password is missing or empty."
+        success_msg: "Sentinel password is loaded."

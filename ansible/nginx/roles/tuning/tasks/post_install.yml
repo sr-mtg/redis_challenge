@@ -1,0 +1,6 @@
+---
+- name: Create nginx systemd override directory
+  file:
+    path: /etc/systemd/system/nginx.service.d
+    state: directory
+    mode: "0755"

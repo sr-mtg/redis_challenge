@@ -1,0 +1,29 @@
+---
+# Redis
+redis_port: 6379
+redis_bind_interface: "{{ redis_private_ip }}"
+redis_version: "7.0"
+redis_primary_ip: "172.16.10.12"
+
+# Redis authentication
+redis_protected_mode: "yes"
+
+# Redis persistence
+redis_appendonly: "yes"
+redis_appendfsync: "everysec"
+
+# Redis memory
+redis_maxmemory: "2gb"
+redis_maxmemory_policy: "allkeys-lru"
+
+# Sentinel
+sentinel_port: 26379
+sentinel_master_name: "mymaster"
+sentinel_quorum: 2
+sentinel_down_after_ms: 5000
+sentinel_failover_timeout_ms: 60000
+sentinel_parallel_syncs: 1
+
+# Services
+redis_service_name: "redis-server"
+sentinel_service_name: "redis-sentinel"

@@ -1,0 +1,27 @@
+---
+- name: Check initial manager availability
+  ansible.builtin.command:
+    argv:
+      - docker
+      - node
+      - inspect
+      - --format
+      - "{{ '{{' }} .Spec.Availability {{ '}}' }}"
+      - "{{ hostvars[swarm_manager].ansible_hostname }}"
+  delegate_to: "{{ swarm_manager }}"
+  run_once: true
+  register: initial_manager_availability
+  changed_when: false
+
+- name: Drain initial manager
+  ansible.builtin.command:
+    argv:
+      - docker
+      - node
+      - update
+      - --availability
+      - drain
+      - "{{ hostvars[swarm_manager].ansible_facts.hostname }}"
+  delegate_to: "{{ swarm_manager }}"
+  run_once: true
+  when: initial_manager_availability.stdout == "active"

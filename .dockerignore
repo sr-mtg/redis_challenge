@@ -1,0 +1,16 @@
+
+.git
+.github
+.vscode
+.idea
+
+**/bin/
+**/obj/
+
+**/.DS_Store
+**/*.user
+**/*.suo
+
+.env
+.env.*
+

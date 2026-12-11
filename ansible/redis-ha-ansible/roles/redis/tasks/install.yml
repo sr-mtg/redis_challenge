@@ -1,0 +1,16 @@
+---
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install Redis Server on Primary and Replica
+  ansible.builtin.apt:
+    name: redis-server
+    state: present
+  when: redis_role in ['primary', 'replica']
+
+- name: Install Redis Sentinel on all nodes
+  ansible.builtin.apt:
+    name: redis-sentinel
+    state: present

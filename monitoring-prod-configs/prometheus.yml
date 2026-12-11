@@ -1,0 +1,143 @@
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+  external_labels:
+    monitor: 'my-project'
+
+
+scrape_configs:
+
+  # --------------------------------------------------
+  # Prometheus
+  # --------------------------------------------------
+  - job_name: 'prometheus'
+    scrape_interval: 15s
+    static_configs:
+      - targets:
+          - 'localhost:9090'
+
+
+  # --------------------------------------------------
+  # cAdvisor
+  # --------------------------------------------------
+  - job_name: 'cadvisor'
+    scrape_interval: 15s
+    static_configs:
+      - targets:
+          - '172.16.10.10:8081'
+        labels:
+          instance: 'server3'
+
+      - targets:
+          - '172.16.10.11:8081'
+        labels:
+          instance: 'server2'
+
+      - targets:
+          - '172.16.10.12:8081'
+        labels:
+          instance: 'server1'
+
+
+  # --------------------------------------------------
+  # Node Exporter
+  # --------------------------------------------------
+  - job_name: 'node-exporter'
+    scrape_interval: 15s
+    static_configs:
+      - targets:
+          - '172.16.10.10:9100'
+        labels:
+          instance: 'server3'
+
+      - targets:
+          - '172.16.10.11:9100'
+        labels:
+          instance: 'server2'
+
+      - targets:
+          - '172.16.10.12:9100'
+        labels:
+          instance: 'server1'
+
+
+  # --------------------------------------------------
+  # Nginx Exporter
+  # --------------------------------------------------
+  - job_name: 'nginx'
+    scrape_interval: 15s
+    static_configs:
+      - targets:
+          - '172.16.10.12:9113'
+        labels:
+          instance: 'server1'
+
+      - targets:
+          - '172.16.10.11:9113'
+        labels:
+          instance: 'server2'
+
+
+  # --------------------------------------------------
+  # Redis Exporter - Redis Nodes
+  # --------------------------------------------------
+  - job_name: 'redis'
+    scrape_interval: 15s
+    metrics_path: /scrape
+
+    static_configs:
+      - targets:
+          - 'redis://172.16.10.12:6379'
+        labels:
+          instance: 'server1'
+
+      - targets:
+          - 'redis://172.16.10.11:6379'
+        labels:
+          instance: 'server2'
+
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+
+      - source_labels: [__address__]
+        target_label: endpoint
+
+      - target_label: __address__
+        replacement: '172.19.0.1:9121'
+
+
+  # --------------------------------------------------
+  # Redis Sentinel Exporter - Sentinel Nodes
+  # --------------------------------------------------
+  - job_name: 'redis-sentinel'
+    scrape_interval: 15s
+    metrics_path: /scrape
+
+    static_configs:
+      - targets:
+          - 'redis://172.16.10.12:26379'
+        labels:
+          instance: 'server1-sentinel'
+
+      - targets:
+          - 'redis://172.16.10.11:26379'
+        labels:
+          instance: 'server2-sentinel'
+
+      - targets:
+          - 'redis://172.16.10.10:26379'
+        labels:
+          instance: 'server3-sentinel'
+
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+
+      - source_labels: [__address__]
+        target_label: endpoint
+
+      - target_label: __address__
+        replacement: '172.19.0.1:9121'

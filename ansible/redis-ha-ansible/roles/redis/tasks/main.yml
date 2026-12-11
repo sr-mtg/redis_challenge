@@ -1,0 +1,9 @@
+---
+- name: Install Redis
+  ansible.builtin.import_tasks: install.yml
+
+- name: Configure Redis and Sentinel
+  ansible.builtin.import_tasks: configure.yml
+
+- name: Manage Redis and Sentinel services
+  ansible.builtin.import_tasks: service.yml

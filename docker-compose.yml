@@ -1,0 +1,70 @@
+version: "3.8"
+
+services:
+  catalog-api:
+    image: ghcr.io/alma-pourhosseini/redis_challenge:${IMAGE_TAG:-latest}
+
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      Redis__Password: "SCE1b04dUIvhUhmlRGWJSR9Bss1ZeCod"
+      Redis__ConnectionString: "172.16.10.12:26379,172.16.10.11:26379,172.16.10.10:26379,serviceName=mymaster"
+      Redis__AbortOnConnectFail: "false"
+
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -fsS
+        - http://127.0.0.1:8080/health/live
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+    ports:
+      - target: 8080
+        published: 8080
+        protocol: tcp
+        mode: ingress
+
+    networks:
+      - catalog-network
+
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1G
+        reservations:
+          cpus: "0.5"
+          memory: 512M
+
+      placement:
+        constraints:
+          - node.role == manager
+        preferences:
+          - spread: node.hostname
+        max_replicas_per_node: 1
+
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: stop-first
+        failure_action: rollback
+        monitor: 30s
+
+      rollback_config:
+        parallelism: 1
+        order: stop-first
+
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+
+networks:
+  catalog-network:
+    driver: overlay

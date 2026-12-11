@@ -1,0 +1,21 @@
+---
+- name: Join manager nodes
+  command: >
+    docker swarm join
+    --token {{ hostvars[swarm_manager].manager_token.stdout }}
+    {{ hostvars[swarm_manager].swarm_node_ip }}:{{ swarm_port }}
+  when:
+    - inventory_hostname in groups['managers']
+    - inventory_hostname != swarm_manager
+    - swarm_state.stdout == "inactive"
+
+- name: Wait for this manager to appear in swarm
+  command: docker node ls --format '{% raw %}{{.Hostname}}{% endraw %}'
+  delegate_to: "{{ swarm_manager }}"
+  register: swarm_nodes
+  retries: 20
+  delay: 5
+  until: inventory_hostname in swarm_nodes.stdout
+  when:
+    - inventory_hostname in groups['managers']
+    - inventory_hostname != swarm_manager

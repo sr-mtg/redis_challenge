@@ -1,0 +1,64 @@
+
+---
+- name: Ensure Redis data directory exists
+  ansible.builtin.file:
+    path: /var/lib/redis
+    state: directory
+    owner: redis
+    group: redis
+    mode: '0750'
+
+- name: Check Redis initialization marker
+  ansible.builtin.stat:
+    path: /var/lib/redis/.redis-config-initialized
+  register: redis_initialized
+  when: redis_role in ['primary', 'replica']
+
+- name: Deploy initial Redis configuration
+  ansible.builtin.template:
+    src: redis.conf.j2
+    dest: /etc/redis/redis.conf
+    owner: redis
+    group: redis
+    mode: '0640'
+  when:
+    - redis_role in ['primary', 'replica']
+    - not redis_initialized.stat.exists
+  notify: Restart Redis
+  no_log: true
+
+- name: Create Redis initialization marker
+  ansible.builtin.file:
+    path: /var/lib/redis/.redis-config-initialized
+    state: touch
+    owner: redis
+    group: redis
+    mode: '0600'
+  when:
+    - redis_role in ['primary', 'replica']
+    - not redis_initialized.stat.exists
+
+- name: Check Sentinel initialization marker
+  ansible.builtin.stat:
+    path: /var/lib/redis/.sentinel-initialized
+  register: sentinel_initialized
+
+- name: Deploy initial Sentinel configuration
+  ansible.builtin.template:
+    src: sentinel.conf.j2
+    dest: /etc/redis/sentinel.conf
+    owner: redis
+    group: redis
+    mode: '0640'
+  when: not sentinel_initialized.stat.exists
+  notify: Restart Sentinel
+  no_log: true
+
+- name: Create Sentinel initialization marker
+  ansible.builtin.file:
+    path: /var/lib/redis/.sentinel-initialized
+    state: touch
+    owner: redis
+    group: redis
+    mode: '0600'
+  when: not sentinel_initialized.stat.exists

@@ -1,0 +1,128 @@
+
+---
+- name: Verify Redis Sentinel
+  hosts: redis
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Authenticate to Sentinel
+      ansible.builtin.command:
+        argv:
+          - redis-cli
+          - -h
+          - 127.0.0.1
+          - -p
+          - "26379"
+          - PING
+      environment:
+        REDISCLI_AUTH: "{{ sentinel_password }}"
+      register: sentinel_ping
+      changed_when: false
+      no_log: true
+
+    - name: Verify Sentinel authentication
+      ansible.builtin.assert:
+        that:
+          - sentinel_ping.stdout == "PONG"
+        success_msg: "Sentinel authentication successful"
+
+    - name: Check Sentinel quorum
+      ansible.builtin.command:
+        argv:
+          - redis-cli
+          - -h
+          - 127.0.0.1
+          - -p
+          - "26379"
+          - SENTINEL
+          - CKQUORUM
+          - "{{ sentinel_master_name }}"
+      environment:
+        REDISCLI_AUTH: "{{ sentinel_password }}"
+      register: sentinel_quorum_check
+      changed_when: false
+      no_log: true
+
+    - name: Verify Sentinel quorum
+      ansible.builtin.assert:
+        that:
+          - sentinel_quorum_check.rc == 0
+        success_msg: "Sentinel quorum is healthy"
+
+
+    - name: Check Redis replication status
+      ansible.builtin.command:
+        argv:
+          - redis-cli
+          - -h
+          - 127.0.0.1
+          - -p
+          - "6379"
+          - INFO
+          - replication
+      environment:
+        REDISCLI_AUTH: "{{ redis_password }}"
+      register: redis_replication
+      changed_when: false
+      when: redis_role in ['primary', 'replica']
+      no_log: true
+
+    #- name: Verify Redis replication role
+    #  ansible.builtin.assert:
+    #    that:
+    #      - "'role:master' in redis_replication.stdout"
+    #      - "'connected_slaves:1' in redis_replication.stdout"
+    #    success_msg: "Redis Primary is healthy and has one connected replica"
+    #  when: redis_role == 'primary'
+
+    #- name: Verify Redis Replica
+    #  ansible.builtin.assert:
+    #    that:
+    #      - "'role:slave' in redis_replication.stdout"
+    #      - "'master_link_status:up' in redis_replication.stdout"
+    #    success_msg: "Redis Replica is connected to Primary"
+    #  when: redis_role == 'replica'
+
+    - name: Check current Redis master
+      ansible.builtin.command:
+        argv:
+          - redis-cli
+          - -h
+          - 127.0.0.1
+          - -p
+          - "26379"
+          - SENTINEL
+          - get-master-addr-by-name
+          - "{{ sentinel_master_name }}"
+      environment:
+        REDISCLI_AUTH: "{{ sentinel_password }}"
+      register: current_master
+      changed_when: false
+      no_log: true
+
+    - name: Display current master
+      ansible.builtin.debug:
+        msg: "Current Redis master is {{ current_master.stdout_lines[0] }}"
+
+    - name: Check Redis replication after failover
+      ansible.builtin.command:
+        argv:
+          - redis-cli
+          - -h
+          - 127.0.0.1
+          - -p
+          - "6379"
+          - INFO
+          - replication
+      environment:
+        REDISCLI_AUTH: "{{ redis_password }}"
+      register: redis_replication_after_failover
+      changed_when: false
+      when: redis_role in ['primary', 'replica']
+      no_log: true
+
+    - name: Display Redis replication status
+      ansible.builtin.debug:
+        msg: "{{ redis_replication_after_failover.stdout_lines | select('match', '^(role|master_host|master_link_status):') | list }}"
+      when: redis_role in ['primary', 'replica']

@@ -1,0 +1,15 @@
+- name: Install nginx
+  apt:
+    name:
+      - "nginx=1.24.0-2ubuntu7.21"
+      - "nginx-common=1.24.0-2ubuntu7.21"
+    state: present
+
+- name: Check nginx version
+  command: nginx -v
+  register: nginx_version
+  changed_when: false
+
+- name: Show nginx version
+  debug:
+    msg: "{{ nginx_version.stderr }}"

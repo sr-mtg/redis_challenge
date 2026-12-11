@@ -1,0 +1,14 @@
+
+---
+- name: Ensure Redis Server is enabled and started
+  ansible.builtin.systemd:
+    name: redis-server
+    enabled: true
+    state: started
+  when: redis_role in ['primary', 'replica']
+
+- name: Ensure Sentinel is enabled and started
+  ansible.builtin.systemd:
+    name: redis-sentinel
+    enabled: true
+    state: started

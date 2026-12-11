@@ -1,0 +1,9 @@
+---
+- name: Prepare system
+  ansible.builtin.import_tasks: pre_install.yml
+
+- name: Install Docker
+  ansible.builtin.import_tasks: install.yml
+
+- name: Verify Docker installation
+  ansible.builtin.import_tasks: post_install.yml

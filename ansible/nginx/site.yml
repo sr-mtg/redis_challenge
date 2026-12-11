@@ -1,0 +1,16 @@
+---
+
+- name: Deploy Nginx Front Layer
+  hosts: nginx_nodes
+  become: true
+  serial: 1
+
+  tasks:
+    - name: Apply kernel tuning (pre-install)
+      import_role:
+        name: tuning
+        tasks_from: pre_install
+
+    - name: Install and configure NGINX
+      import_role:
+        name: nginx

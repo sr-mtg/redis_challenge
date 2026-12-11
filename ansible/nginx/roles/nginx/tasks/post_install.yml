@@ -1,0 +1,46 @@
+- name: Create SSL directory
+  file:
+    path: /etc/nginx/ssl
+    state: directory
+    mode: "0755"
+
+- name: Copy SSL certificate
+  copy:
+    src: ssl/server.crt
+    dest: /etc/nginx/ssl/server.crt
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Copy SSL private key
+  copy:
+    src: ssl/server.key
+    dest: /etc/nginx/ssl/server.key
+    mode: "0600"
+  notify: Reload nginx
+
+- name: Deploy default site
+  template:
+    src: default.conf.j2
+    dest: /etc/nginx/sites-available/default
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Enable default site
+  file:
+    src: /etc/nginx/sites-available/default
+    dest: /etc/nginx/sites-enabled/default
+    state: link
+    force: yes
+  notify: Reload nginx
+
+- name: Validate nginx configuration
+  command: nginx -t
+  changed_when: false
+
+- name: Enable and start nginx
+  service:
+    name: nginx
+    enabled: yes
+    state: started
